@@ -1,0 +1,30 @@
+{
+  "name": "stepwise",
+  "version": "1.0.0",
+  "private": true,
+  "license": "MIT",
+  "description": "A local workspace for structured AI development with Claude Code: interview, plan, per-request activity, diffs and tests.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "concurrently -n server,web -c blue,green \"npm:server\" \"npm:web\"",
+    "server": "node server/index.js",
+    "web": "vite",
+    "build": "vite build",
+    "start": "vite build && node server/index.js --serve-ui",
+    "setup": "node scripts/setup.js",
+    "demo": "node scripts/demo.js"
+  },
+  "dependencies": {
+    "diff": "^5.2.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.3.4",
+    "concurrently": "^9.1.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "vite": "^6.0.0"
+  }
+}
