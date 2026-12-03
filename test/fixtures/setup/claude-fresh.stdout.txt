@@ -1,0 +1,14 @@
+Added Stepwise hooks in .claude/settings.local.json
+Added /adr command
+Added /interview command
+Added /plan command
+Added /progress command
+Added /spec command
+Added /step command
+Created .stepwise.json — set "testCommand" to enable test runs
+
+Done. Start Stepwise (npm run dev in the stepwise folder), then run `claude` in $PROJECT.
+If Claude Code was already running there, restart it so it picks up the hooks.
+How to ask for the workflows:
+- Claude Code: /interview <feature>, then /plan, then /step 1
+Full guide for each agent: docs/using-agents.md in the stepwise folder.

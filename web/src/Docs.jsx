@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import Markdown, { inline } from './Markdown.jsx';
 import { Empty, fmtDate } from './ui.jsx';
+import { primaryAgentName, commandIn } from './agents.js';
 
 const SPEC_CHIP = { draft: 'chip', approved: 'chip info', implemented: 'chip ok', deprecated: 'chip warn' };
 const ADR_CHIP = { proposed: 'chip warn', accepted: 'chip ok', superseded: 'chip', deprecated: 'chip', rejected: 'chip bad', template: 'chip' };
@@ -74,7 +75,7 @@ function SpecView({ s, onWikiLink }) {
   );
 }
 
-function AdrView({ a, adrs, onWikiLink, select }) {
+function AdrView({ a, adrs, onWikiLink, select, agentLabel, adrCmd }) {
   const by = a.supersededBy != null ? adrs.find((x) => x.n === a.supersededBy) : null;
   return (
     <div className="detail card" style={{ padding: 20, gap: 18 }}>
@@ -83,7 +84,7 @@ function AdrView({ a, adrs, onWikiLink, select }) {
         {a.date && !a.template && <span className="chip">{a.date}</span>}
         {by && <button type="button" className="chip info" style={{ border: 0, cursor: 'pointer' }} onClick={() => select(by.file)}>Superseded by {adrLabel(by)}</button>}
       </>} />
-      {a.template && <p className="note" style={{ margin: 0 }}>This is the template new ADRs are copied from. Run <code className="mono">/adr &lt;decision&gt;</code> in Claude Code to record one.</p>}
+      {a.template && <p className="note" style={{ margin: 0 }}>This is the template new ADRs are copied from. Run <code className="mono">{adrCmd}</code> in {agentLabel} to record one.</p>}
       <Fields fields={a.fields} onWikiLink={onWikiLink} />
       {a.intro && <Markdown text={a.intro} onWikiLink={onWikiLink} />}
       <Sections sections={a.sections} onWikiLink={onWikiLink} />
@@ -179,7 +180,7 @@ export default function Docs({ data, goView }) {
     return (
       <Empty title="No docs yet">
         Stepwise shows <code className="mono">docs/SPEC.md</code> or <code className="mono">docs/specs/*.md</code>, <code className="mono">docs/adr/*.md</code>, <code className="mono">docs/PROGRESS.md</code> and any other <code className="mono">docs/*.md</code>.
-        In Claude Code, run <code className="mono">/spec &lt;feature&gt;</code>, <code className="mono">/adr &lt;decision&gt;</code> or <code className="mono">/progress</code> to create them.
+        In {primaryAgentName(data)}, run <code className="mono">{commandIn(data, 'spec', '<feature>')}</code>, <code className="mono">{commandIn(data, 'adr', '<decision>')}</code> or <code className="mono">{commandIn(data, 'progress')}</code> to create them.
       </Empty>
     );
   }
@@ -206,11 +207,11 @@ export default function Docs({ data, goView }) {
 
       {tab === 'progress' && (docs.progress
         ? <ProgressView p={docs.progress} onWikiLink={onWikiLink} />
-        : <Empty title="No docs/PROGRESS.md">Run <code className="mono">/progress</code> in Claude Code. It keeps <code className="mono">## Done</code>, <code className="mono">## Next</code>, <code className="mono">## Blocked</code> and <code className="mono">## Open questions</code> sections up to date.</Empty>)}
+        : <Empty title="No docs/PROGRESS.md">Run <code className="mono">{commandIn(data, 'progress')}</code> in {primaryAgentName(data)}. It keeps <code className="mono">## Done</code>, <code className="mono">## Next</code>, <code className="mono">## Blocked</code> and <code className="mono">## Open questions</code> sections up to date.</Empty>)}
 
       {tab !== 'progress' && !cur && (
-        tab === 'specs' ? <Empty title="No specs">Run <code className="mono">/spec &lt;feature&gt;</code> in Claude Code. It writes <code className="mono">docs/specs/&lt;feature&gt;.md</code> with a status and a requirements checklist.</Empty>
-          : tab === 'adrs' ? <Empty title="No ADRs">Run <code className="mono">/adr &lt;decision&gt;</code> in Claude Code. It writes the next numbered <code className="mono">docs/adr/NNNN-title.md</code>.</Empty>
+        tab === 'specs' ? <Empty title="No specs">Run <code className="mono">{commandIn(data, 'spec', '<feature>')}</code> in {primaryAgentName(data)}. It writes <code className="mono">docs/specs/&lt;feature&gt;.md</code> with a status and a requirements checklist.</Empty>
+          : tab === 'adrs' ? <Empty title="No ADRs">Run <code className="mono">{commandIn(data, 'adr', '<decision>')}</code> in {primaryAgentName(data)}. It writes the next numbered <code className="mono">docs/adr/NNNN-title.md</code>.</Empty>
             : <Empty title="No other docs">Any other markdown file at the top of <code className="mono">docs/</code> (for example ARCHITECTURE.md) shows up here.</Empty>
       )}
 
@@ -231,7 +232,7 @@ export default function Docs({ data, goView }) {
             ))}
           </div>
           {tab === 'specs' && <SpecView s={cur} onWikiLink={onWikiLink} />}
-          {tab === 'adrs' && <AdrView a={cur} adrs={docs.adrs} onWikiLink={onWikiLink} select={(f) => setSel((s) => ({ ...s, adrs: f }))} />}
+          {tab === 'adrs' && <AdrView a={cur} adrs={docs.adrs} agentLabel={primaryAgentName(data)} adrCmd={commandIn(data, 'adr', '<decision>')} onWikiLink={onWikiLink} select={(f) => setSel((s) => ({ ...s, adrs: f }))} />}
           {tab === 'other' && <OtherView d={cur} onWikiLink={onWikiLink} />}
         </div>
       )}

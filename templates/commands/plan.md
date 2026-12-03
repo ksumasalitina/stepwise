@@ -5,7 +5,7 @@ argument-hint: [extra instructions]
 
 Read `INTERVIEW.md` and the relevant code, then write `PLAN.md` at the project root. Do NOT change any other file.
 
-$ARGUMENTS
+{{ARGS}}
 
 Use exactly this format (Stepwise reads it):
 

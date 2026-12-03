@@ -3,14 +3,28 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { structuredPatch } from 'diff';
-import { projectForSession, markDirty } from './store.js';
-import { readConfig } from './projectFiles.js';
+import { projectForSession, markDirty, listProjects } from './store.js';
+import { idleCloseMinutes } from './agents/index.js';
+import { readConfig, readPlan } from './projectFiles.js';
 import { runTests, parseTestOutput } from './tests.js';
 import { readTokens } from './cost.js';
 
 const EDIT_TOOLS = new Set(['Edit', 'MultiEdit', 'Write', 'NotebookEdit']);
 const MAX_FILE = 1024 * 1024;
-const preEdit = new Map(); // tool_use_id -> content before that single edit
+const preEdit = new Map(); // tool_use_id\0path -> content before that single edit
+const PRE_EDIT_MAX = 200;
+const preByRequest = new Map(); // request -> keys it added, dropped when the request ends
+const setPre = (r, key, val) => {
+  preEdit.set(key, val);
+  if (!preByRequest.has(r)) preByRequest.set(r, new Set());
+  preByRequest.get(r).add(key);
+  while (preEdit.size > PRE_EDIT_MAX) preEdit.delete(preEdit.keys().next().value); // oldest first
+};
+const dropPre = (r) => {
+  for (const k of preByRequest.get(r) || []) preEdit.delete(k);
+  preByRequest.delete(r);
+};
+export const _preEditSize = () => preEdit.size; // for tests
 
 const now = () => Date.now();
 const short = (s, n = 160) => { s = String(s ?? '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
@@ -28,26 +42,35 @@ function readFileSafe(abs) {
   }
 }
 
-const filePathOf = (input = {}) => input.file_path || input.notebook_path || input.path || null;
+// Every file path a tool call touches: file_paths (several files), else the single-path fields.
+function filePathsOf(input = {}) {
+  const out = [];
+  if (Array.isArray(input.file_paths)) out.push(...input.file_paths);
+  for (const k of ['file_path', 'notebook_path', 'path']) if (input[k]) out.push(input[k]);
+  return [...new Set(out.filter((x) => typeof x === 'string' && x))];
+}
 
-function currentRequest(p, sessionId) {
+function currentRequest(p, sessionId, agent = 'claude') {
   const open = [...p.requests].reverse().find((r) => r.sessionId === sessionId && r.status === 'running');
   if (open) return open;
   // Tool calls arrived without a prompt we saw (e.g. Stepwise started mid-turn).
-  return startRequest(p, sessionId, '(prompt not captured)');
+  return startRequest(p, sessionId, '(prompt not captured)', null, agent);
 }
 
-function startRequest(p, sessionId, prompt, transcriptPath = null) {
+function startRequest(p, sessionId, prompt, transcriptPath = null, agent = 'claude') {
   for (const r of p.requests) {
     if (r.sessionId === sessionId && r.status === 'running') finishRequest(p, r, { interrupted: true });
   }
   const trimmed = String(prompt || '').trim();
   const stepMatch = trimmed.match(/\bstep\s*#?\s*(\d+)\b/i);
-  const kind = /^\/interview\b/i.test(trimmed) ? 'interview' : /^\/plan\b/i.test(trimmed) ? 'plan' : stepMatch ? 'step' : 'other';
+  // Basic mode has no prompt: link the request to the step PLAN.md marks in-progress.
+  const watchStep = agent === 'watch' ? (readPlan(p.cwd)?.steps.find((s) => s.status === 'in-progress')?.n ?? null) : null;
+  const step = stepMatch ? Number(stepMatch[1]) : watchStep;
+  const kind = /^\/interview\b/i.test(trimmed) ? 'interview' : /^\/plan\b/i.test(trimmed) ? 'plan' : step != null ? 'step' : 'other';
   const r = {
     id: `r${p.nextRequest}`, n: p.nextRequest++, sessionId, prompt: trimmed, kind,
-    step: stepMatch ? Number(stepMatch[1]) : null,
-    startedAt: now(), endedAt: null, status: 'running',
+    step,
+    agent, startedAt: now(), lastEventAt: now(), endedAt: null, status: 'running',
     timeline: [], files: {}, summary: '', decisions: [], testRunId: null,
     usage: [], transcriptPath
   };
@@ -58,11 +81,29 @@ function startRequest(p, sessionId, prompt, transcriptPath = null) {
   return r;
 }
 
-function computeFileDiff(entry, abs) {
-  const after = readFileSafe(abs);
+// The file's content after the request: the supplied stepwise_after content
+// (null = gone) when given, else what's on disk now.
+function afterContent(abs, supplied) {
+  if (!supplied || !Object.hasOwn(supplied, abs)) return readFileSafe(abs);
+  const v = supplied[abs];
+  if (typeof v !== 'string') return null;
+  if (Buffer.byteLength(v) > MAX_FILE) return { tooBig: true };
+  if (v.includes('\0')) return { binary: true };
+  return { text: v };
+}
+
+function computeFileDiff(entry, abs, supplied = null) {
+  const after = afterContent(abs, supplied);
+  // With an unknown before, "existed" may have been seen after the change: don't claim Modified.
+  const kept = entry.beforeUnknown ? 'Changed' : 'Modified';
   if (entry.binary || after?.binary || after?.tooBig || entry.tooBig) {
     entry.lines = []; entry.add = 0; entry.del = 0; entry.note = 'Binary or large file — no diff';
-    entry.change = entry.before == null && !entry.existed ? 'Added' : after ? 'Modified' : 'Deleted';
+    entry.change = entry.before == null && !entry.existed && !entry.beforeUnknown ? 'Added' : after ? kept : 'Deleted';
+    return;
+  }
+  if (entry.beforeUnknown) {
+    entry.lines = []; entry.add = 0; entry.del = 0; entry.note = 'Before unknown';
+    entry.change = !entry.existed ? (after ? 'Added' : 'Deleted') : (after ? kept : 'Deleted');
     return;
   }
   const beforeText = entry.before ?? '';
@@ -84,13 +125,17 @@ function computeFileDiff(entry, abs) {
   entry.change = !entry.existed ? (after ? 'Added' : 'Deleted') : (after ? 'Modified' : 'Deleted');
 }
 
-function lineDelta(before, after) {
-  if (before == null && after == null) return '';
+function lineCounts(before, after) {
   const patch = structuredPatch('a', 'a', before ?? '', after ?? '', '', '', { context: 0 });
   let a = 0, d = 0;
   for (const h of patch.hunks) for (const l of h.lines) { if (l[0] === '+') a++; else if (l[0] === '-') d++; }
-  return `+${a} −${d}`;
+  return [a, d];
 }
+const lineDelta = (before, after) => {
+  if (before == null && after == null) return '';
+  const [a, d] = lineCounts(before, after);
+  return `+${a} −${d}`;
+};
 
 function kindOf(tool) {
   if (tool === 'Read' || tool === 'NotebookRead') return 'READ';
@@ -117,6 +162,7 @@ function targetOf(tool, input = {}, rel) {
   if (tool === 'Task' || tool === 'Agent') return short(`${input.subagent_type || 'general-purpose'}: ${input.description || input.prompt || ''}`);
   if (tool === 'Skill') return short(`${input.skill || ''}${input.args ? ' ' + input.args : ''}`);
   if (tool === 'TodoWrite') return `${(input.todos || []).length} items`;
+  if (tool === 'Watch') return short(input.summary); // basic mode's own notes
   return short(JSON.stringify(input), 120);
 }
 
@@ -169,9 +215,9 @@ function parseSummary(text) {
   return out;
 }
 
-function finishRequest(p, r, { interrupted = false, lastMessage = '' } = {}) {
+function finishRequest(p, r, { interrupted = false, lastMessage = '', after = null } = {}) {
   for (const entry of Object.values(r.files)) {
-    computeFileDiff(entry, entry.abs);
+    computeFileDiff(entry, entry.abs, after);
     delete entry.before; // keep data files small; the diff is what we show
   }
   if (lastMessage) Object.assign(r, parseSummary(lastMessage));
@@ -179,6 +225,7 @@ function finishRequest(p, r, { interrupted = false, lastMessage = '' } = {}) {
   if (r.transcriptPath) r.tokens = readTokens(r.transcriptPath, r.startedAt, now(), readTail, readConfig(p.cwd).prices);
   r.status = interrupted ? 'interrupted' : 'done';
   r.endedAt = now();
+  dropPre(r);
   markDirty(p);
 }
 
@@ -251,10 +298,29 @@ export async function startTestRun(p, requestId = null) {
 }
 
 // ---- entry point -----------------------------------------------------------
-export function handleHook(ev) {
+export function closeIdleRequests(nowMs) {
+  for (const p of listProjects()) {
+    for (const r of p.requests) {
+      if (r.status !== 'running') continue;
+      const mins = idleCloseMinutes(r.agent || 'claude');
+      if (mins == null) continue;
+      if (nowMs - (r.lastEventAt ?? r.startedAt) <= mins * 60e3) continue;
+      try { finishRequest(p, r, { interrupted: true }); } catch (e) {
+        console.error('[idle]', e.message);
+        r.status = 'interrupted'; r.endedAt = now(); dropPre(r); // don't retry a request that can't be closed cleanly
+      }
+    }
+  }
+}
+
+export function handleHook(ev, agent = 'claude') {
   const name = ev.hook_event_name;
   const cwd = ev.cwd || process.cwd();
   const p = projectForSession(ev.session_id, cwd);
+  // Basic mode's watcher stays quiet while a hook agent is active in the project.
+  if (agent !== 'watch') p.lastHookAt = now();
+  const openReq = [...p.requests].reverse().find((r) => r.sessionId === ev.session_id && r.status === 'running');
+  if (openReq) openReq.lastEventAt = now();
 
   // Claude is waiting for you (permission prompt or idle input). Anything that
   // shows it moved on again clears the alert.
@@ -274,53 +340,70 @@ export function handleHook(ev) {
       return;
 
     case 'UserPromptSubmit':
-      startRequest(p, ev.session_id, ev.prompt, ev.transcript_path || null);
+      startRequest(p, ev.session_id, ev.prompt, ev.transcript_path || null, agent);
       return;
 
     case 'PreToolUse': {
       if (!EDIT_TOOLS.has(ev.tool_name)) return;
-      const fp = filePathOf(ev.tool_input);
-      if (!fp) return;
-      const abs = path.resolve(cwd, fp);
-      const r = currentRequest(p, ev.session_id);
-      const content = readFileSafe(abs);
-      if (ev.tool_use_id) preEdit.set(ev.tool_use_id, content?.text ?? null);
-      if (!r.files[abs]) {
-        // first time this request touches the file: remember how it looked before
-        r.files[abs] = {
-          abs, rel: relPath(p, abs), existed: content != null,
-          before: content?.text ?? null, binary: !!content?.binary, tooBig: !!content?.tooBig,
-          add: 0, del: 0, lines: [], change: content ? 'Modified' : 'Added'
-        };
-        markDirty(p);
+      const fps = filePathsOf(ev.tool_input);
+      if (!fps.length) return;
+      const r = currentRequest(p, ev.session_id, agent);
+      const supplied = ev.stepwise_before && typeof ev.stepwise_before === 'object' ? ev.stepwise_before : {};
+      const unknown = Array.isArray(ev.stepwise_before_unknown) ? ev.stepwise_before_unknown : [];
+      for (const fp of fps) {
+        const abs = path.resolve(cwd, fp);
+        const has = Object.hasOwn(supplied, abs) || Object.hasOwn(supplied, fp);
+        const given = Object.hasOwn(supplied, abs) ? supplied[abs] : supplied[fp];
+        const isUnknown = unknown.includes(abs) || unknown.includes(fp);
+        const content = readFileSafe(abs);
+        const beforeText = has ? (given ?? null) : (content?.text ?? null);
+        if (ev.tool_use_id) setPre(r, `${ev.tool_use_id}\0${abs}`, isUnknown ? undefined : beforeText);
+        if (!r.files[abs]) {
+          // first time this request touches the file: remember how it looked before
+          r.files[abs] = {
+            abs, rel: relPath(p, abs), existed: has ? given != null : content != null,
+            before: beforeText, beforeUnknown: isUnknown,
+            binary: has ? typeof given === 'string' && given.includes('\0') : !!content?.binary,
+            tooBig: has ? typeof given === 'string' && Buffer.byteLength(given) > MAX_FILE : !!content?.tooBig,
+            add: 0, del: 0, lines: [], change: (has ? given != null : content) ? (isUnknown ? 'Changed' : 'Modified') : 'Added'
+          };
+          markDirty(p);
+        }
       }
       return;
     }
 
     case 'PostToolUse':
     case 'PostToolUseFailure': {
-      const r = currentRequest(p, ev.session_id);
+      const r = currentRequest(p, ev.session_id, agent);
       if (!r.usage) r.usage = [];
       if (!r.transcriptPath && ev.transcript_path) r.transcriptPath = ev.transcript_path;
       const tool = ev.tool_name || 'Tool';
       recordToolUsage(r, tool, ev.tool_input, name === 'PostToolUseFailure');
-      const fp = filePathOf(ev.tool_input);
-      const abs = fp ? path.resolve(cwd, fp) : null;
-      const isEdit = EDIT_TOOLS.has(tool) && abs;
+      const abss = filePathsOf(ev.tool_input).map((fp) => path.resolve(cwd, fp));
+      const isEdit = EDIT_TOOLS.has(tool) && abss.length > 0;
       let note = name === 'PostToolUseFailure' ? short(`Failed: ${ev.error || ev.tool_response?.error || 'error'}`) : noteOf(tool, ev.tool_response);
       let k = kindOf(tool);
       if (isEdit && name === 'PostToolUse') {
-        const entry = r.files[abs];
-        if (entry) computeFileDiff(entry, abs);
-        const before = ev.tool_use_id && preEdit.has(ev.tool_use_id) ? preEdit.get(ev.tool_use_id) : undefined;
-        if (ev.tool_use_id) preEdit.delete(ev.tool_use_id);
-        const after = readFileSafe(abs)?.text ?? null;
-        if (before !== undefined) note = lineDelta(before, after);
-        if (tool === 'Write') k = before == null ? 'CREATE' : 'EDIT';
+        let ta = 0, td = 0, known = true, counted = false, created = false;
+        for (const abs of abss) {
+          const entry = r.files[abs];
+          if (entry) computeFileDiff(entry, abs);
+          const key = `${ev.tool_use_id}\0${abs}`;
+          const before = ev.tool_use_id && preEdit.has(key) ? preEdit.get(key) : undefined;
+          if (ev.tool_use_id) preEdit.delete(key);
+          const after = readFileSafe(abs)?.text ?? null;
+          if (before === undefined) known = false;
+          else if (before != null || after != null) { const [a, d] = lineCounts(before, after); ta += a; td += d; counted = true; }
+          // undefined = no pre-edit content seen; only an explicitly unknown before rules out "created"
+          if (tool === 'Write' && (before === null || (before === undefined && !entry?.beforeUnknown))) created = true;
+        }
+        if (known && counted) note = `+${ta} −${td}`;
+        if (tool === 'Write') k = created ? 'CREATE' : 'EDIT';
       }
       r.timeline.push({
         t: now(), k, tool,
-        target: targetOf(tool, ev.tool_input, abs ? relPath(p, abs) : null),
+        target: targetOf(tool, ev.tool_input, abss.length ? abss.map((a) => relPath(p, a)).join(', ') : null),
         note, failed: name === 'PostToolUseFailure'
       });
       markDirty(p);
@@ -331,7 +414,12 @@ export function handleHook(ev) {
       const r = [...p.requests].reverse().find((x) => x.sessionId === ev.session_id && x.status === 'running');
       if (!r) return;
       if (!r.transcriptPath && ev.transcript_path) r.transcriptPath = ev.transcript_path;
-      finishRequest(p, r, { lastMessage: ev.last_assistant_message || '' });
+      // stepwise_interrupted: the agent reported an aborted or failed turn
+      // stepwise_after: { [absPath]: string | null }, the content to diff against instead of the disk
+      const after = ev.stepwise_after && typeof ev.stepwise_after === 'object' ? ev.stepwise_after : null;
+      finishRequest(p, r, { lastMessage: ev.last_assistant_message || '', interrupted: ev.stepwise_interrupted === true, after });
+      // stepwise_skip_tests: the request ended because another agent took over; don't test its half-done work
+      if (ev.stepwise_interrupted === true || ev.stepwise_skip_tests === true) return;
       const cfg = readConfig(p.cwd);
       const codeChanged = Object.values(r.files).some((f) => !/\.(md|txt)$/i.test(f.rel));
       if (cfg.runTestsAfterEachRequest && codeChanged) startTestRun(p, r.id);

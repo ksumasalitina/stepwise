@@ -1,0 +1,16 @@
+{
+  "synthetic": true,
+  "source": ["https://docs.windsurf.com/windsurf/cascade/hooks", "https://docs.windsurf.com/llms-full.txt"],
+  "note": "Windsurf payloads carry no workspace path; the Stepwise forwarder adds stepwise_cwd (its own working directory, the workspace root).",
+  "events": [
+    {"agent_action_name": "pre_user_prompt", "trajectory_id": "traj-1", "execution_id": "exec-1", "timestamp": "2026-01-01T10:00:00Z", "model_name": "Claude Sonnet 4", "stepwise_cwd": "$CWD", "tool_info": {"user_prompt": "add codes to src/a.js and create src/new.js"}},
+    {"agent_action_name": "post_read_code", "trajectory_id": "traj-1", "execution_id": "exec-1", "timestamp": "2026-01-01T10:00:01Z", "model_name": "Claude Sonnet 4", "stepwise_cwd": "$CWD", "tool_info": {"file_path": "$CWD/src/a.js"}},
+    {"agent_action_name": "pre_write_code", "trajectory_id": "traj-1", "execution_id": "exec-1", "timestamp": "2026-01-01T10:00:02Z", "model_name": "Claude Sonnet 4", "stepwise_cwd": "$CWD", "tool_info": {"file_path": "$CWD/src/a.js", "edits": [{"old_string": "a\n", "new_string": "b\n"}]}},
+    {"agent_action_name": "post_write_code", "trajectory_id": "traj-1", "execution_id": "exec-1", "timestamp": "2026-01-01T10:00:03Z", "model_name": "Claude Sonnet 4", "stepwise_cwd": "$CWD", "tool_info": {"file_path": "$CWD/src/a.js", "edits": [{"old_string": "a\n", "new_string": "b\n"}]}},
+    {"agent_action_name": "pre_write_code", "trajectory_id": "traj-1", "execution_id": "exec-1", "timestamp": "2026-01-01T10:00:04Z", "model_name": "Claude Sonnet 4", "stepwise_cwd": "$CWD", "tool_info": {"file_path": "$CWD/src/new.js", "edits": [{"old_string": "", "new_string": "export const n = 1;\n"}]}},
+    {"agent_action_name": "post_write_code", "trajectory_id": "traj-1", "execution_id": "exec-1", "timestamp": "2026-01-01T10:00:05Z", "model_name": "Claude Sonnet 4", "stepwise_cwd": "$CWD", "tool_info": {"file_path": "$CWD/src/new.js", "edits": [{"old_string": "", "new_string": "export const n = 1;\n"}]}},
+    {"agent_action_name": "post_mcp_tool_use", "trajectory_id": "traj-1", "execution_id": "exec-1", "timestamp": "2026-01-01T10:00:06Z", "model_name": "Claude Sonnet 4", "stepwise_cwd": "$CWD", "tool_info": {"mcp_server_name": "linear", "mcp_tool_name": "list_issues", "mcp_tool_arguments": {"q": "bug"}, "mcp_result": "{\"issues\":[]}"}},
+    {"agent_action_name": "post_run_command", "trajectory_id": "traj-1", "execution_id": "exec-1", "timestamp": "2026-01-01T10:00:07Z", "model_name": "Claude Sonnet 4", "stepwise_cwd": "$CWD", "tool_info": {"command_line": "npm test", "cwd": "$CWD"}},
+    {"agent_action_name": "post_cascade_response", "trajectory_id": "traj-1", "execution_id": "exec-1", "timestamp": "2026-01-01T10:00:08Z", "model_name": "Claude Sonnet 4", "stepwise_cwd": "$CWD", "tool_info": {"response": "### Planner Response\n\nSummary:\nDone.\n\nDecisions:\n- Used b"}}
+  ]
+}

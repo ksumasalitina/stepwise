@@ -1,0 +1,9 @@
+{
+  "events": [
+    { "hook_event_name": "UserPromptSubmit", "cwd": "$CWD", "prompt": "step 2 add codes" },
+    { "hook_event_name": "PreToolUse", "cwd": "$CWD", "tool_name": "Edit", "tool_use_id": "t1", "tool_input": { "file_path": "src/a.js", "old_string": "a", "new_string": "b" } },
+    { "hook_event_name": "PostToolUse", "cwd": "$CWD", "tool_name": "Edit", "tool_use_id": "t1", "tool_input": { "file_path": "src/a.js", "old_string": "a", "new_string": "b" }, "tool_response": {} },
+    { "hook_event_name": "PostToolUse", "cwd": "$CWD", "tool_name": "Bash", "tool_use_id": "t2", "tool_input": { "command": "npm test" }, "tool_response": { "stdout": "ok", "stderr": "" } },
+    { "hook_event_name": "Stop", "cwd": "$CWD", "last_assistant_message": "Summary:\nDid it.\n\nDecisions:\n- Used X" }
+  ]
+}

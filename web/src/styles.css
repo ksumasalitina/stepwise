@@ -204,6 +204,7 @@ select { font: inherit; font-size: 14px; min-height: 36px; padding: 0 10px; bord
 .chip.warn { background: var(--warn-bg); color: var(--warn-ink); }
 .chip.info { background: var(--accent-soft); color: var(--accent-ink); }
 .chip.sm { height: 20px; font-size: 11px; padding: 0 7px; }
+.chip.multiline { height: auto; min-height: 24px; padding: 3px 10px; border-radius: 12px; line-height: 1.45; white-space: normal; overflow-wrap: anywhere; }
 
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 0 16px; border-radius: 9px; border: 1px solid var(--field-line); background: var(--field-bg); font: inherit; font-weight: 600; font-size: 14px; color: var(--ink); cursor: pointer; }
 .btn:hover { background: var(--btn-hover); }
@@ -234,6 +235,8 @@ select { font: inherit; font-size: 14px; min-height: 36px; padding: 0 10px; bord
 
 .empty { padding: 28px; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
 .empty code { background: var(--sunken); padding: 2px 6px; border-radius: 6px; }
+.cmds { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.cmds code { display: block; font-size: 12px; background: var(--sunken); border: 1px solid var(--line); padding: 5px 8px; border-radius: 6px; overflow-wrap: anywhere; }
 
 .pulse { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
 .pulse.working { background: var(--accent); animation: pulse 1.2s infinite; }

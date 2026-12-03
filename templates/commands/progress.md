@@ -3,7 +3,7 @@ description: Update docs/PROGRESS.md with what was done, what's next and what's 
 argument-hint: [anything to note]
 ---
 
-Update `docs/PROGRESS.md`. Extra notes from me: $ARGUMENTS
+Update `docs/PROGRESS.md`. Extra notes from me: {{ARGS}}
 
 1. Read `docs/PROGRESS.md` (create it if missing), `PLAN.md` if it exists, and look at what changed in this session.
 2. Keep this format (Stepwise parses it):

@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "license": "MIT",
-  "description": "A local workspace for structured AI development with Claude Code: interview, plan, per-request activity, diffs and tests.",
+  "description": "A local workspace for structured AI development with coding agents (Claude Code, Codex, Cursor, Copilot, Gemini CLI, Windsurf, Cline, OpenCode and others): interview, plan, per-request activity, diffs and tests.",
   "type": "module",
   "engines": {
     "node": ">=20"
@@ -15,7 +15,8 @@
     "build": "vite build",
     "start": "vite build && node server/index.js --serve-ui",
     "setup": "node scripts/setup.js",
-    "demo": "node scripts/demo.js"
+    "demo": "node scripts/demo.js",
+    "test": "node --test"
   },
   "dependencies": {
     "diff": "^5.2.0"

@@ -3,7 +3,7 @@ description: Record an architecture decision in docs/adr/ that Stepwise can show
 argument-hint: <decision to record>
 ---
 
-Record this decision as an ADR: $ARGUMENTS
+Record this decision as an ADR: {{ARGS}}
 
 1. List `docs/adr/`. The new number is one higher than the highest existing number (`0001` if there are none; a template file doesn't count).
 2. If `docs/adr/` has a template (for example `0000-template.md`), follow its layout. Otherwise use exactly this format (Stepwise parses it):

@@ -4,17 +4,34 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { handleHook, startTestRun } from './hooks.js';
-import { listProjects, getProject, onChange } from './store.js';
+import { handleHook, startTestRun, closeIdleRequests } from './hooks.js';
+import { normalizeEvent } from './agents/index.js';
+import { listProjects, getProject, onChange, DATA_DIR } from './store.js';
+import { syncWatchedProjects } from './watcher.js';
 import { readPlan, readInterview, readConfig, answerQuestion, matchesAny } from './projectFiles.js';
 import { readDocs } from './docs.js';
 import { readInventory } from './claudeConfig.js';
+import { agentOf, agentsOf, hasClaudeConfig, attentionView } from './agentsView.js';
 
 const PORT = Number(process.env.STEPWISE_PORT || 4317);
 const HOST = '127.0.0.1';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(ROOT, 'dist');
 const SERVE_UI = process.argv.includes('--serve-ui');
+
+// STEPWISE_DEBUG_HOOKS=1: append every raw /hooks body to <DATA_DIR>/hook-debug.jsonl (stops at ~5 MB),
+// to see what an agent really sends.
+const DEBUG_MAX = 5 * 1024 * 1024;
+function debugAppend(body) {
+  if (process.env.STEPWISE_DEBUG_HOOKS !== '1') return;
+  try {
+    const file = path.join(DATA_DIR, 'hook-debug.jsonl');
+    let size = 0;
+    try { size = fs.statSync(file).size; } catch { /* not there yet */ }
+    if (size >= DEBUG_MAX) return;
+    fs.appendFileSync(file, `${JSON.stringify(String(body).slice(0, 100000))}\n`);
+  } catch { /* debugging must never break /hooks */ }
+}
 
 const STRUCTURE_FILES = ['PLAN.md', 'INTERVIEW.md'];
 
@@ -112,7 +129,7 @@ function view(p) {
     }));
     const run = r.testRunId ? p.testRuns.find((t) => t.id === r.testRunId) : null;
     return {
-      id: r.id, n: r.n, prompt: r.prompt, kind: r.kind, step: r.step, status: r.status,
+      id: r.id, n: r.n, agent: agentOf(r), prompt: r.prompt, kind: r.kind, step: r.step, status: r.status,
       startedAt: r.startedAt, endedAt: r.endedAt, summary: r.summary, decisions: r.decisions,
       timeline: r.timeline, files, usage: groupUsage(r.usage), tokens: r.tokens || null,
       outsidePlan: files.filter((f) => f.scope === 'outside-plan').length,
@@ -132,12 +149,16 @@ function view(p) {
     };
   }
 
+  const agents = agentsOf(p.requests);
+  const claude = hasClaudeConfig(p.cwd, agents);
   const open = p.requests.find((r) => r.status === 'running');
   const testing = p.testRuns.find((t) => t.status === 'running');
   return {
     id: p.id, name: p.name, cwd: p.cwd, config, plan: planView, interview,
-    docs: readDocs(p.cwd), inventory: inventoryWithUsage(p.cwd, p.requests),
-    requests, testRuns: runs.map((t) => ({ ...t })), totals: totalsOf(p.requests), attention: p.attention || null,
+    // Claude's skills, agents and hooks are only read for projects that show the Claude setup tab
+    docs: readDocs(p.cwd), inventory: claude ? inventoryWithUsage(p.cwd, p.requests) : null,
+    requests, testRuns: runs.map((t) => ({ ...t })), totals: totalsOf(p.requests), attention: attentionView(p.attention, p.requests),
+    agents, hasClaudeConfig: claude,
     agent: open ? { state: 'working', since: open.startedAt, request: open.n } : testing ? { state: 'testing', since: testing.startedAt } : { state: 'idle' }
   };
 }
@@ -172,7 +193,13 @@ const server = http.createServer(async (req, res) => {
     // Claude Code HTTP hooks. Always answer 200 with an empty body so the agent is never blocked.
     if (req.method === 'POST' && url.pathname === '/hooks') {
       const body = await readBody(req);
-      try { handleHook(JSON.parse(body)); } catch (e) { console.error('[hook]', e.message); }
+      const agent = url.searchParams.get('agent') || 'claude';
+      debugAppend(body);
+      try {
+        for (const ev of normalizeEvent(agent, JSON.parse(body))) {
+          try { handleHook(ev, agent); } catch (e) { console.error(`[hook:${agent}]`, e.message); }
+        }
+      } catch (e) { console.error(`[hook:${agent}]`, e.message); }
       res.writeHead(200); res.end();
       return;
     }
@@ -224,6 +251,15 @@ const server = http.createServer(async (req, res) => {
 
 // Project files (PLAN.md, INTERVIEW.md) change outside hooks too; nudge clients every few seconds.
 setInterval(() => { for (const p of listProjects()) for (const res of sseClients) res.write(`event: files\ndata: ${JSON.stringify({ id: p.id })}\n\n`); }, 4000).unref();
+
+// Close requests whose agent never sent a stop event (agents with idleCloseMinutes).
+setInterval(() => closeIdleRequests(Date.now()), 30_000).unref();
+
+// Basic mode: watch the files of projects registered in watch-projects.json (setup --agent other).
+const WATCH_REGISTRY = path.join(DATA_DIR, 'watch-projects.json');
+const syncWatches = () => { try { syncWatchedProjects(WATCH_REGISTRY); } catch (e) { console.error('[watch]', e.message); } };
+syncWatches();
+setInterval(syncWatches, 4000).unref();
 
 server.listen(PORT, HOST, () => {
   console.log(`Stepwise server on http://localhost:${PORT}  (hooks → POST /hooks)`);

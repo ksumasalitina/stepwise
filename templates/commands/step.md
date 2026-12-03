@@ -3,7 +3,7 @@ description: Implement one step of PLAN.md
 argument-hint: <step number>
 ---
 
-Implement step $ARGUMENTS of `PLAN.md`.
+Implement step {{ARGS}} of `PLAN.md`.
 
 1. Read `PLAN.md` (and `INTERVIEW.md` for context). Set this step's `Status:` to `in-progress`.
 2. Only create or change the files listed in this step's `Files:`. If you truly need another file, do it, and explain why under Decisions below.

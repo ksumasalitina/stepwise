@@ -1,0 +1,17 @@
+{
+  "synthetic": true,
+  "source": ["https://opencode.ai/docs/plugins/", "https://opencode.ai/docs/build/plugins/server"],
+  "note": "The bodies the Stepwise plugin (templates/opencode/stepwise.js) posts. The hook names (chat.message, tool.execute.before/after, event: session.idle) and the tool names (bash, edit, write, read) come from OpenCode's plugin API; the args field names (filePath, oldString, newString, content, command) are from OpenCode's built-in tools and are not in the current docs.",
+  "events": [
+    {"event": "chat.message", "sessionID": "ses_1", "cwd": "$CWD", "prompt": "add codes to src/a.js and create src/new.js"},
+    {"event": "tool.execute.before", "sessionID": "ses_1", "cwd": "$CWD", "callID": "c1", "tool": "read", "args": {"filePath": "$CWD/src/a.js"}},
+    {"event": "tool.execute.after", "sessionID": "ses_1", "cwd": "$CWD", "callID": "c1", "tool": "read", "args": {"filePath": "$CWD/src/a.js"}, "output": "a\n", "title": "src/a.js"},
+    {"event": "tool.execute.before", "sessionID": "ses_1", "cwd": "$CWD", "callID": "c2", "tool": "edit", "args": {"filePath": "$CWD/src/a.js", "oldString": "a", "newString": "b"}, "before": "a\n"},
+    {"event": "tool.execute.after", "sessionID": "ses_1", "cwd": "$CWD", "callID": "c2", "tool": "edit", "args": {"filePath": "$CWD/src/a.js", "oldString": "a", "newString": "b"}, "output": "", "title": "src/a.js"},
+    {"event": "tool.execute.before", "sessionID": "ses_1", "cwd": "$CWD", "callID": "c3", "tool": "write", "args": {"filePath": "$CWD/src/new.js", "content": "export const n = 1;\n"}, "before_missing": true},
+    {"event": "tool.execute.after", "sessionID": "ses_1", "cwd": "$CWD", "callID": "c3", "tool": "write", "output": "", "title": "src/new.js"},
+    {"event": "tool.execute.before", "sessionID": "ses_1", "cwd": "$CWD", "callID": "c4", "tool": "bash", "args": {"command": "npm test"}},
+    {"event": "tool.execute.after", "sessionID": "ses_1", "cwd": "$CWD", "callID": "c4", "tool": "bash", "args": {"command": "npm test"}, "output": "# pass 1\n# fail 0\n", "title": "npm test"},
+    {"event": "session.idle", "sessionID": "ses_1", "cwd": "$CWD"}
+  ]
+}

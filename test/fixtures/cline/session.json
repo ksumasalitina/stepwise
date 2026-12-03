@@ -1,0 +1,14 @@
+{
+  "synthetic": true,
+  "source": ["https://docs.cline.bot/customization/hooks", "https://cline.bot/blog/cline-v3-36-hooks"],
+  "note": "Common fields (clineVersion, hookName, timestamp, taskId, workspaceRoots, userId) and the per-event object names are from the docs. The parameter names of the tools (path, content, diff, command) and the postToolUse.result shape are not in the docs; they are plausible.",
+  "events": [
+    {"clineVersion": "3.36.0", "hookName": "TaskStart", "timestamp": "1767261600000", "taskId": "task-1", "workspaceRoots": ["$CWD"], "userId": "u1", "taskStart": {"taskMetadata": {"taskId": "task-1", "initialTask": "add codes to src/a.js and create src/new.js"}}},
+    {"clineVersion": "3.36.0", "hookName": "UserPromptSubmit", "timestamp": "1767261601000", "taskId": "task-1", "workspaceRoots": ["$CWD"], "userId": "u1", "userPromptSubmit": {"prompt": "add codes to src/a.js and create src/new.js", "attachments": []}},
+    {"clineVersion": "3.36.0", "hookName": "PostToolUse", "timestamp": "1767261602000", "taskId": "task-1", "workspaceRoots": ["$CWD"], "userId": "u1", "postToolUse": {"toolName": "read_file", "parameters": {"path": "src/a.js"}, "result": "a\n", "success": true, "executionTimeMs": 12}},
+    {"clineVersion": "3.36.0", "hookName": "PostToolUse", "timestamp": "1767261603000", "taskId": "task-1", "workspaceRoots": ["$CWD"], "userId": "u1", "postToolUse": {"toolName": "replace_in_file", "parameters": {"path": "src/a.js", "diff": "------- SEARCH\na\n=======\nb\n+++++++ REPLACE"}, "result": "File updated", "success": true, "executionTimeMs": 30}},
+    {"clineVersion": "3.36.0", "hookName": "PostToolUse", "timestamp": "1767261604000", "taskId": "task-1", "workspaceRoots": ["$CWD"], "userId": "u1", "postToolUse": {"toolName": "write_to_file", "parameters": {"path": "src/new.js", "content": "export const n = 1;\n"}, "result": "File written", "success": true, "executionTimeMs": 25}},
+    {"clineVersion": "3.36.0", "hookName": "PostToolUse", "timestamp": "1767261605000", "taskId": "task-1", "workspaceRoots": ["$CWD"], "userId": "u1", "postToolUse": {"toolName": "execute_command", "parameters": {"command": "npm test"}, "result": "# pass 1\n# fail 0\n", "success": true, "executionTimeMs": 900}},
+    {"clineVersion": "3.36.0", "hookName": "TaskComplete", "timestamp": "1767261606000", "taskId": "task-1", "workspaceRoots": ["$CWD"], "userId": "u1", "taskComplete": {"taskMetadata": {"taskId": "task-1"}, "result": "Summary:\nDone.\n\nDecisions:\n- Used b"}}
+  ]
+}

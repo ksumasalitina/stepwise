@@ -21,6 +21,7 @@ function load() {
     if (!f.endsWith('.json')) continue;
     try {
       const p = JSON.parse(fs.readFileSync(path.join(DATA_DIR, f), 'utf8'));
+      if (!p || typeof p.id !== 'string') continue; // not a project file (e.g. watch-projects.json)
       projects.set(p.id, p);
       for (const s of p.sessions || []) sessionRoots.set(s, p.id);
     } catch (e) {

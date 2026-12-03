@@ -16,7 +16,9 @@ export function readConfig(cwd) {
   return {
     testCommand: cfg.testCommand ?? null,
     runTestsAfterEachRequest: cfg.runTestsAfterEachRequest ?? true,
-    testTimeoutSeconds: cfg.testTimeoutSeconds ?? 600
+    testTimeoutSeconds: cfg.testTimeoutSeconds ?? 600,
+    watch: cfg.watch ?? false,
+    watchIdleSeconds: cfg.watchIdleSeconds ?? 30
   };
 }
 

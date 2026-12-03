@@ -3,7 +3,7 @@ description: Write a feature spec in docs/specs/ that Stepwise can show
 argument-hint: <feature>
 ---
 
-Write a spec for: $ARGUMENTS
+Write a spec for: {{ARGS}}
 
 1. Read `INTERVIEW.md` (if it exists), `docs/PROGRESS.md` and the code that this feature touches. Don't write any code.
 2. Create `docs/specs/<feature-in-kebab-case>.md`. If that file exists, update it instead. If the project keeps a single `docs/SPEC.md` and the user didn't name a feature, update that file.

@@ -3,7 +3,7 @@ description: Interview me about a feature before any code is written, and record
 argument-hint: <what you want to build>
 ---
 
-I want to build: $ARGUMENTS
+I want to build: {{ARGS}}
 
 Do NOT write or change any code in this step.
 

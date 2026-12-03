@@ -1,0 +1,13 @@
+{
+  "synthetic": true,
+  "source": ["https://cursor.com/docs/agent/hooks", "https://cursor.com/docs/hooks.md"],
+  "events": [
+    {"hook_event_name": "beforeSubmitPrompt", "conversation_id": "conv-1", "generation_id": "gen-1", "workspace_roots": ["$CWD"], "transcript_path": null, "prompt": "add codes to src/a.js and create src/new.js", "attachments": []},
+    {"hook_event_name": "afterMCPExecution", "conversation_id": "conv-1", "generation_id": "gen-1", "workspace_roots": ["$CWD"], "tool_name": "list_issues", "tool_input": "{\"q\":\"bug\"}", "mcp_server_name": "linear", "result_json": "{\"issues\":[]}", "duration": 12},
+    {"hook_event_name": "afterFileEdit", "conversation_id": "conv-1", "generation_id": "gen-1", "workspace_roots": ["$CWD"], "file_path": "$CWD/src/a.js", "edits": [{"old_string": "a\n", "new_string": "b\n"}]},
+    {"hook_event_name": "afterFileEdit", "conversation_id": "conv-1", "generation_id": "gen-1", "workspace_roots": ["$CWD"], "file_path": "$CWD/src/new.js", "edits": [{"old_string": "", "new_string": "export const n = 1;\n"}]},
+    {"hook_event_name": "afterShellExecution", "conversation_id": "conv-1", "generation_id": "gen-1", "workspace_roots": ["$CWD"], "command": "npm test", "output": "# tests 3\n# pass 3\n# fail 0\n", "duration": 1234, "sandbox": false},
+    {"hook_event_name": "afterAgentResponse", "conversation_id": "conv-1", "generation_id": "gen-1", "workspace_roots": ["$CWD"], "text": "Summary:\nDone.\n\nDecisions:\n- Used b"},
+    {"hook_event_name": "stop", "conversation_id": "conv-1", "generation_id": "gen-1", "workspace_roots": ["$CWD"], "status": "completed", "loop_count": 0}
+  ]
+}

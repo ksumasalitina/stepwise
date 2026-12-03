@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Empty } from './ui.jsx';
 import Docs from './Docs.jsx';
 import ClaudeSetup from './ClaudeSetup.jsx';
+import { agentName, primaryAgentName, visibleView, commandIn } from './agents.js';
 
 // ---------- helpers ----------
 // localStorage can throw (private windows, blocked site data); preferences are optional.
@@ -140,7 +141,7 @@ export default function App() {
     return () => { es.close(); clearTimeout(timer); };
   }, [loadProjects, loadProject]);
 
-  // "Claude is waiting" alerts: tab title, plus a desktop notification if allowed
+  // "<agent> is waiting" alerts: tab title, plus a desktop notification if allowed
   const attention = data?.attention;
   const lastAlert = useRef(0);
   useEffect(() => {
@@ -148,7 +149,7 @@ export default function App() {
     if (!attention || attention.t <= lastAlert.current) return;
     lastAlert.current = attention.t;
     try {
-      if (alertsOnRef.current && 'Notification' in window && Notification.permission === 'granted') new Notification(`Claude is waiting · ${data?.name}`, { body: attention.message, tag: 'stepwise-attention' });
+      if (alertsOnRef.current && 'Notification' in window && Notification.permission === 'granted') new Notification(`${agentName(attention.agent)} is waiting · ${data?.name}`, { body: attention.message, tag: 'stepwise-attention' });
     } catch { /* notifications unavailable */ }
   }, [attention, data?.name]);
   // A page can't revoke the browser's notification permission, so "off" is Stepwise's own switch.
@@ -176,13 +177,14 @@ export default function App() {
   const iv = data?.interview;
   const plan = data?.plan;
   const lastRun = data?.testRuns?.find((t) => t.status !== 'running') || data?.testRuns?.[0];
+  const shown = visibleView(view, data);
   const nav = [
     { id: 'interview', num: '01', label: 'Interview', sub: iv ? `${iv.questions.filter((q) => q.a).length} answered · ${iv.questions.filter((q) => !q.a).length} open` : 'Not started' },
     { id: 'plan', num: '02', label: 'Plan', sub: plan ? `${plan.steps.filter((s) => s.status === 'done').length} of ${plan.steps.length} steps done` : 'No PLAN.md yet' },
     { id: 'activity', num: '03', label: 'Activity', sub: data ? `${plural(data.requests.length, 'request', 'requests')}${data.totals?.all.requests ? ` · ${fmtCost(data.totals.all.cost)}` : ''}` : '' },
     { id: 'tests', num: '04', label: 'Tests', sub: lastRun ? testText(lastRun) : data?.config?.testCommand ? 'No runs yet' : 'No test command set' },
     { id: 'docs', num: '05', label: 'Docs', sub: docsText(data?.docs) },
-    { id: 'setup', num: '06', label: 'Claude setup', sub: setupText(data?.inventory) }
+    ...(data?.hasClaudeConfig ? [{ id: 'setup', num: '06', label: 'Claude setup', sub: setupText(data?.inventory) }] : [])
   ];
 
   const runTests = async () => { try { setData(await api(`/api/projects/${pid}/tests`, { method: 'POST' })); } catch (e) { alert(e.message); } };
@@ -206,8 +208,8 @@ export default function App() {
           {data && <span className="chip mono" title={data.cwd}>{data.cwd}</span>}
         </div>
         <div className="row wrap" style={{ gap: 10 }}>
-          {attention && <span className="chip warn" role="status" title={attention.message}>Claude is waiting: {attention.message.length > 60 ? attention.message.slice(0, 59) + '…' : attention.message}</span>}
-          {notifPerm === 'default' && <button className="btn" type="button" onClick={enableAlerts} title="Get a desktop notification when Claude needs permission or input">Enable alerts</button>}
+          {attention && <span className="chip warn" role="status" title={attention.message}>{agentName(attention.agent)} is waiting: {attention.message.length > 60 ? attention.message.slice(0, 59) + '…' : attention.message}</span>}
+          {notifPerm === 'default' && <button className="btn" type="button" onClick={enableAlerts} title="Get a desktop notification when your agent needs permission or input">Enable alerts</button>}
           {notifPerm === 'granted' && (
             <button className="btn" type="button" aria-pressed={alertsOn} onClick={() => setAlerts(!alertsOn)}
               title={alertsOn ? 'Desktop notifications are on. Click to turn them off.' : 'Desktop notifications are off. Click to turn them on.'}>
@@ -232,30 +234,34 @@ export default function App() {
         <nav className="sidebar" aria-label="Workflow">
           <p className="lbl" style={{ padding: '0 12px 6px' }}>Workflow</p>
           {nav.map((n) => (
-            <button key={n.id} type="button" className={`nav ${view === n.id ? 'on' : ''}`} onClick={() => setView(n.id)}>
+            <button key={n.id} type="button" className={`nav ${shown === n.id ? 'on' : ''}`} onClick={() => setView(n.id)}>
               <span className="title"><span className="mono" style={{ fontSize: 12, opacity: 0.75 }}>{n.num}</span>{n.label}</span>
               <span className="sub">{n.sub}</span>
             </button>
           ))}
           <div className="card stack" style={{ marginTop: 14, padding: 14, gap: 8 }}>
-            <p className="lbl">In Claude Code</p>
-            <p style={{ margin: 0, fontSize: 13, lineHeight: 1.6 }}>
-              <code className="mono">/interview &lt;feature&gt;</code><br />
-              <code className="mono">/plan</code><br />
-              <code className="mono">/step 1</code><br />
-              <code className="mono">/spec · /adr · /progress</code>
-            </p>
+            <p className="lbl">In {primaryAgentName(data)}</p>
+            <ul className="cmds">
+              {[
+                commandIn(data, 'interview', '<feature>'),
+                commandIn(data, 'plan'),
+                commandIn(data, 'step', '1'),
+                commandIn(data, 'spec', '<feature>'),
+                commandIn(data, 'adr', '<decision>'),
+                commandIn(data, 'progress')
+              ].map((c) => <li key={c}><code className="mono">{c}</code></li>)}
+            </ul>
           </div>
         </nav>
         <main className="main">
           {!data ? <div className="card empty muted">Loading…</div> : (
             <>
-              {view === 'interview' && <Interview data={data} onSaved={setData} />}
-              {view === 'plan' && <Plan data={data} goActivity={() => setView('activity')} />}
-              {view === 'activity' && <Activity data={data} />}
-              {view === 'tests' && <Tests data={data} onRun={runTests} />}
-              {view === 'docs' && <Docs data={data} goView={setView} />}
-              {view === 'setup' && <ClaudeSetup data={data} />}
+              {shown === 'interview' && <Interview data={data} onSaved={setData} />}
+              {shown === 'plan' && <Plan data={data} goActivity={() => setView('activity')} />}
+              {shown === 'activity' && <Activity data={data} />}
+              {shown === 'tests' && <Tests data={data} onRun={runTests} />}
+              {shown === 'docs' && <Docs data={data} goView={setView} />}
+              {shown === 'setup' && <ClaudeSetup data={data} />}
             </>
           )}
         </main>
@@ -277,8 +283,8 @@ function Welcome({ error }) {
         <div className="card empty" style={{ maxWidth: 640 }}>
           <h1 style={{ fontSize: 24 }}>No activity yet</h1>
           {error && <p style={{ color: 'var(--bad-ink)', margin: 0 }}>{error}</p>}
-          <p style={{ margin: 0, lineHeight: 1.6 }}>Connect a project, then use Claude Code in it as usual. Requests appear here as they happen.</p>
-          <pre className="out mono">{`npm run setup -- /path/to/your/project\ncd /path/to/your/project && claude`}</pre>
+          <p style={{ margin: 0, lineHeight: 1.6 }}>Connect a project, then use your coding agent in it as usual. Requests appear here as they happen.</p>
+          <pre className="out mono">{`npm run setup -- /path/to/your/project\n# then start your agent in that project, e.g. claude or codex`}</pre>
           <p style={{ margin: 0, lineHeight: 1.6 }}>Or replay a sample session: <code className="mono">npm run demo</code></p>
         </div>
       </div>
@@ -292,7 +298,7 @@ function Interview({ data, onSaved }) {
   const [drafts, setDrafts] = useState({});
   const [saving, setSaving] = useState('');
   const [editing, setEditing] = useState({}); // qid -> true while changing a saved answer
-  if (!iv) return <Empty title="No interview yet">In Claude Code, run <code className="mono">/interview &lt;what you want to build&gt;</code>. Claude reads the code and writes its questions to <code className="mono">INTERVIEW.md</code>; you answer them here.</Empty>;
+  if (!iv) return <Empty title="No interview yet">In {primaryAgentName(data)}, run <code className="mono">{commandIn(data, 'interview', '<what you want to build>')}</code>. The agent reads the code and writes its questions to <code className="mono">INTERVIEW.md</code>; you answer them here.</Empty>;
 
   const save = async (qid, answer = drafts[qid]) => {
     setSaving(qid);
@@ -315,7 +321,7 @@ function Interview({ data, onSaved }) {
           <p className="lbl">Interview</p>
           <h1 style={{ fontSize: 26, marginTop: 6 }}>{iv.topic || 'Interview'}</h1>
         </div>
-        <span className={open ? 'chip warn' : 'chip ok'}>{open ? `${open} open — answer, then run /plan` : 'All answered — run /plan in Claude Code'}</span>
+        <span className={open ? 'chip warn' : 'chip ok'}>{open ? `${open} open — answer, then run ${commandIn(data, 'plan')}` : `All answered — run ${commandIn(data, 'plan')} in ${primaryAgentName(data)}`}</span>
       </div>
       <div className="split">
         <div className="stack" style={{ flex: '999 1 460px', minWidth: 0, gap: 12 }}>
@@ -375,22 +381,22 @@ function Plan({ data, goActivity }) {
   const plan = data.plan;
   const firstOpen = plan?.steps.find((s) => s.status !== 'done')?.n ?? plan?.steps[0]?.n;
   const [sel, setSel] = useState(firstOpen);
-  if (!plan) return <Empty title="No plan yet">After the interview, run <code className="mono">/plan</code> in Claude Code. It writes <code className="mono">PLAN.md</code> with steps, the files each step may touch, and the tests that prove each step works.</Empty>;
+  if (!plan) return <Empty title="No plan yet">After the interview, run <code className="mono">{commandIn(data, 'plan')}</code> in {primaryAgentName(data)}. It writes <code className="mono">PLAN.md</code> with steps, the files each step may touch, and the tests that prove each step works.</Empty>;
   const step = plan.steps.find((s) => s.n === sel) || plan.steps[0];
   const done = plan.steps.filter((s) => s.status === 'done').length;
 
   return (
     <section className="stack" style={{ gap: 20 }} aria-label="Plan">
       <div className="card row wrap" style={{ padding: 20, justifyContent: 'space-between', gap: 16, alignItems: 'flex-end' }}>
-        <div className="stack" style={{ gap: 8, minWidth: 0 }}>
+        <div className="stack" style={{ gap: 8, minWidth: 0, flex: '1 1 320px' }}>
           <p className="lbl">Plan</p>
           <h1 style={{ fontSize: 26 }}>{plan.goal || 'Plan'}</h1>
           <div className="row wrap" style={{ gap: 8 }}>
             <span className="chip ok">{done} of {plan.steps.length} steps done</span>
-            {plan.outOfScope && <span className="chip">Out of scope: {plan.outOfScope}</span>}
+            {plan.outOfScope && <span className="chip multiline">Out of scope: {plan.outOfScope}</span>}
           </div>
         </div>
-        {step && step.status !== 'done' && <span className="muted" style={{ fontSize: 14 }}>Next: run <code className="mono">/step {plan.steps.find((s) => s.status !== 'done')?.n}</code></span>}
+        {step && step.status !== 'done' && <span className="muted" style={{ fontSize: 14 }}>Next: run <code className="mono">{commandIn(data, 'step', String(plan.steps.find((s) => s.status !== 'done')?.n))}</code></span>}
       </div>
       {step ? (
         <div className="split">
@@ -452,8 +458,11 @@ function Activity({ data }) {
   const [fileIdx, setFileIdx] = useState(0);
   const r = reqs.find((x) => x.id === selId) || reqs[0];
   useEffect(() => { setFileIdx(0); }, [r?.id]);
-  if (!r) return <Empty title="No requests yet">Send a prompt in Claude Code in <code className="mono">{data.cwd}</code>. Each prompt shows up here with every file it reads and changes.</Empty>;
+  if (!r) return <Empty title="No requests yet">Send a prompt in {primaryAgentName(data)} in <code className="mono">{data.cwd}</code>. Each prompt shows up here with every file it reads and changes.</Empty>;
   const file = r.files[Math.min(fileIdx, r.files.length - 1)];
+  const showAgent = (x) => data.agents.length > 1 || x.agent !== 'claude';
+  const clip = (t) => (t.length > 140 ? t.slice(0, 139) + '…' : t || '(empty prompt)');
+  const promptText = (x) => (x.agent === 'watch' ? 'Watched changes — no prompt captured' : x.prompt);
   const status = r.status === 'running' ? ['chip info', `Working · ${fmtDur(r.startedAt)}`]
     : r.status === 'interrupted' ? ['chip warn', 'Interrupted'] : ['chip ok', 'Completed'];
 
@@ -478,8 +487,9 @@ function Activity({ data }) {
               <span className="row muted" style={{ justifyContent: 'space-between', width: '100%', fontSize: 13 }}>
                 <span className="mono" style={{ fontWeight: 600, color: 'var(--ink)' }}>#{x.n}</span><span>{fmtTime(x.startedAt)}</span>
               </span>
-              <span style={{ fontSize: 14, fontWeight: 500, lineHeight: 1.4, overflowWrap: 'anywhere' }}>{x.prompt.length > 140 ? x.prompt.slice(0, 139) + '…' : x.prompt || '(empty prompt)'}</span>
+              <span style={{ fontSize: 14, fontWeight: 500, lineHeight: 1.4, overflowWrap: 'anywhere' }}>{clip(promptText(x))}</span>
               <span className="row wrap" style={{ gap: 6 }}>
+                {showAgent(x) && <span className="chip sm">{agentName(x.agent)}</span>}
                 {x.status === 'running' && <span className="chip info">Working</span>}
                 {x.test && <span className={testCls(x.test)}>{testText(x.test)}</span>}
                 {x.outsidePlan > 0 && <span className="chip bad">{x.outsidePlan} outside plan</span>}
@@ -494,6 +504,7 @@ function Activity({ data }) {
           <div className="card stack" style={{ padding: 20, gap: 12 }}>
             <div className="row wrap" style={{ gap: 8 }}>
               <span className="chip mono">#{r.n}</span>
+              {showAgent(r) && <span className="chip sm">{agentName(r.agent)}</span>}
               {r.step != null && <span className="chip info">Step {r.step}</span>}
               {r.kind === 'interview' && <span className="chip info">Interview</span>}
               {r.kind === 'plan' && <span className="chip info">Planning</span>}
@@ -503,7 +514,7 @@ function Activity({ data }) {
               {r.tokens && <span className="chip" title={`${COST_NOTE}\nModels: ${r.tokens.models.join(', ')}${r.tokens.partial ? '\nSome models have no price; add them under "prices" in .stepwise.json.' : ''}`}>{tokensText(r.tokens)}{r.tokens.cost != null ? ` · ${fmtCost(r.tokens.cost)}` : ''}</span>}
             </div>
             <PrButtons r={r} reqs={reqs} plan={data.plan} />
-            <h2 style={{ fontSize: 19, lineHeight: 1.4, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>“{r.prompt}”</h2>
+            <h2 style={{ fontSize: 19, lineHeight: 1.4, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{r.agent === 'watch' ? promptText(r) : `“${r.prompt}”`}</h2>
             {r.summary && (
               <div className="stack" style={{ gap: 6 }}>
                 <p className="lbl">Summary</p>
